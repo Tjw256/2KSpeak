@@ -9,6 +9,8 @@ public enum ChordSignal
     Start,
     /// <summary>A chord key was released: stop recording and finish the dictation.</summary>
     Stop,
+    /// <summary>The hands-free chord was released: keep recording until the speaker goes quiet.</summary>
+    HandsFree,
     /// <summary>Another key joined the chord (e.g. Win+Ctrl+→): discard the recording.</summary>
     Cancel,
 }
@@ -26,12 +28,13 @@ public sealed record HookDecision(bool Swallow, IReadOnlyList<KeyStroke> Inject,
 }
 
 /// <summary>
-/// Push-to-talk chord (default Ctrl+Win) for a low-level keyboard hook. Pure state machine: feed it physical
+/// Push-to-talk chord (default Ctrl+Win) and hands-free chord (default Ctrl+Win+Alt) for a low-level keyboard hook. Pure state machine: feed it physical
 /// key events, apply the returned decision.
 /// While the chord is held its keys are hidden from Windows, which then believes no modifier is down. That is
 /// what makes it safe to type the transcript while the user is still holding the keys — otherwise every
 /// typed letter would become a shortcut. If another key joins, the hidden keys are re-pressed first so
-/// shortcuts like Win+Ctrl+→ still work.
+/// shortcuts like Win+Ctrl+→ still work. Recording starts as soon as either chord is held; growing the push-to-talk
+/// chord into the hands-free one (adding Alt) turns the press into a hands-free tap, so no audio is lost to the switch.
 /// </summary>
 public sealed class ChordTracker
 {
@@ -43,19 +46,24 @@ public sealed class ChordTracker
     private readonly HashSet<ushort> _otherKeysDown = [];
     private readonly HashSet<ushort> _hidden = [];
     private bool _recording;
+    private bool _handsFreePress;
 
     private bool _capturing;
     private readonly HashSet<ushort> _captureDown = [];
     private Modifiers _capturePeak;
     private bool _captureOtherKey;
 
-    public ChordTracker(Modifiers chord)
+    public ChordTracker(Modifiers chord, Modifiers handsFree = Modifiers.None)
     {
         Chord = chord;
+        HandsFree = handsFree;
     }
 
-    /// <summary>The chord to listen for. Change it only while nothing is held (from the settings UI).</summary>
+    /// <summary>The push-to-talk chord. Change it only while nothing is held (from the settings UI).</summary>
     public Modifiers Chord { get; set; }
+
+    /// <summary>The hands-free chord, tapped to dictate without holding; None turns it off.</summary>
+    public Modifiers HandsFree { get; set; }
 
     public bool IsRecording => _recording;
 
@@ -108,7 +116,9 @@ public sealed class ChordTracker
         return strokes;
     }
 
-    private bool IsChordKey(ushort vk) => (Chord & Hotkey.GroupOf(vk)) != 0;
+    private bool IsChordKey(ushort vk) => ((Chord | HandsFree) & Hotkey.GroupOf(vk)) != 0;
+
+    private bool IsTrigger(Modifiers held) => held == Chord || (HandsFree != Modifiers.None && held == HandsFree);
 
     /// <param name="ownInjection">The event was sent by 2KSpeak itself (replayed keys, typed text).</param>
     public HookDecision Process(ushort vk, bool down, bool ownInjection)
@@ -141,7 +151,17 @@ public sealed class ChordTracker
         }
 
         var held = _chordKeysDown.Aggregate(Modifiers.None, (all, k) => all | Hotkey.GroupOf(k));
-        if (held != Chord || _recording || _hidden.Count > 0 || _otherKeysDown.Count > 0)
+        if (_recording)
+        {
+            if (!IsTrigger(held))
+            {
+                return Interrupt(vk); // e.g. Ctrl+Win+Shift: neither chord, so it's meant for Windows
+            }
+            _hidden.Add(vk);
+            _handsFreePress = held == HandsFree;
+            return HookDecision.Hide;
+        }
+        if (!IsTrigger(held) || _hidden.Count > 0 || _otherKeysDown.Count > 0)
         {
             return HookDecision.PassThrough;
         }
@@ -160,6 +180,7 @@ public sealed class ChordTracker
         }
         _hidden.Add(vk);
         _recording = true;
+        _handsFreePress = held == HandsFree;
         return new HookDecision(true, inject, ChordSignal.Start);
     }
 
@@ -173,7 +194,7 @@ public sealed class ChordTracker
         if (_recording)
         {
             _recording = false;
-            return new HookDecision(true, [], ChordSignal.Stop);
+            return new HookDecision(true, [], _handsFreePress ? ChordSignal.HandsFree : ChordSignal.Stop);
         }
         return HookDecision.Hide;
     }
@@ -185,8 +206,12 @@ public sealed class ChordTracker
         {
             return HookDecision.PassThrough;
         }
+        return Interrupt(vk);
+    }
 
-        // Re-press the hidden keys that are still held, then replay this key after them.
+    /// <summary>A key joined that makes this a Windows shortcut: re-press the hidden keys still held, then replay this key.</summary>
+    private HookDecision Interrupt(ushort vk)
+    {
         var inject = _hidden.Where(_chordKeysDown.Contains).Select(k => new KeyStroke(k, true)).ToList();
         inject.Add(new KeyStroke(vk, true));
         _hidden.Clear();

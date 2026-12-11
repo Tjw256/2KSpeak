@@ -17,6 +17,8 @@ public sealed class ListeningView(IDictationView inner, Action<bool> listeningCh
 
     public void ShowPreview(string text) => inner.ShowPreview(text);
 
+    public void PlayCue(DictationCue cue) => inner.PlayCue(cue);
+
     // Errors can arrive mid-hold (e.g. typing rejected); listening ends only with the hold.
     public void ShowError(string message) => inner.ShowError(message);
 

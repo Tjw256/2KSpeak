@@ -93,7 +93,7 @@ public partial class App : Application
 
         _worker = new WorkerClient(() => _settings.Current, _setup.IsReady);
         _curator = new CuratorClient(() => _settings.Current, _setup.IsReady);
-        _hook = new KeyboardHook(settings.Hotkey);
+        _hook = new KeyboardHook(settings.Hotkey, settings.HandsFreeHotkey);
         _updater = new Updater();
         _flyout = new FlyoutWindow(_settings, _history, _worker, _curator, _setup, _updater, ShowSettings, ShowSetup, RestartToUpdate);
         var view = new ListeningView(new OverlayWindow(), listening => Dispatcher.BeginInvoke(() => SetListening(listening)));
@@ -153,6 +153,15 @@ public partial class App : Application
         var testAudio = Environment.GetEnvironmentVariable("TWOKSPEAK_TEST_AUDIO");
         var controller = new DictationController(() => _settings!.Current, _worker!, _curator!, _vad, view,
             s => testAudio is null ? new Microphone(Microphone.ResolveDevice(s.Microphone)) : new WavAudioSource(testAudio));
+        // CPU mode keeps both models loaded once used; loading them now spares the first dictation the wait.
+        if (_settings!.Current.Device == RecognitionDevice.Cpu)
+        {
+            _worker!.Prewarm();
+        }
+        if (_settings.Current.CleanupDevice == RecognitionDevice.Cpu)
+        {
+            _curator!.Prewarm();
+        }
         controller.TranscriptCompleted += text =>
         {
             Log.Write($"dictation finished ({text.Length} chars)");
@@ -267,7 +276,9 @@ public partial class App : Application
         _tray.ForceCreate();
     }
 
-    private static string TrayToolTip(AppSettings settings) => $"2KSpeak · hold {Hotkey.Format(settings.Hotkey)} to dictate";
+    private static string TrayToolTip(AppSettings settings) => settings.HandsFreeHotkey == Modifiers.None
+        ? $"2KSpeak · hold {Hotkey.Format(settings.Hotkey)} to dictate"
+        : $"2KSpeak · hold {Hotkey.Format(settings.Hotkey)} to dictate, tap {Hotkey.Format(settings.HandsFreeHotkey)} for hands-free";
 
     /// <summary>A fresh copy each time: TaskbarIcon disposes the icon it is replacing.</summary>
     private System.Drawing.Icon TrayIcon(bool listening) => (System.Drawing.Icon)(listening ? _listeningIcon! : _idleIcon!).Clone();
@@ -308,9 +319,9 @@ public partial class App : Application
 
     private void OnSettingsChanged(AppSettings previous, AppSettings current)
     {
-        if (previous.Hotkey != current.Hotkey)
+        if (previous.Hotkey != current.Hotkey || previous.HandsFreeHotkey != current.HandsFreeHotkey)
         {
-            _hook!.SetChord(current.Hotkey);
+            _hook!.SetChords(current.Hotkey, current.HandsFreeHotkey);
             _tray!.ToolTipText = TrayToolTip(current);
         }
         if (previous.Device != current.Device || previous.IdleUnloadMinutes != current.IdleUnloadMinutes)

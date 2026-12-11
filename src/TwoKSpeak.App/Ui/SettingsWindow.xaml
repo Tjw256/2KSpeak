@@ -21,6 +21,20 @@
                 </DockPanel>
                 <Rectangle Style="{StaticResource Divider}" />
                 <DockPanel Style="{StaticResource Row}">
+                    <Button x:Name="HandsFreeButton" DockPanel.Dock="Right" Style="{StaticResource PlainButton}" MinWidth="120"
+                            VerticalAlignment="Center" AutomationProperties.Name="Hands-free shortcut" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Hands-free" />
+                        <TextBlock x:Name="HandsFreeHint" Style="{StaticResource Hint}" Margin="0,2,12,0" Visibility="Collapsed" />
+                    </StackPanel>
+                </DockPanel>
+                <Rectangle Style="{StaticResource Divider}" />
+                <DockPanel Style="{StaticResource Row}">
+                    <ComboBox x:Name="HandsFreeSilenceBox" DockPanel.Dock="Right" AutomationProperties.Name="Hands-free stops after silence" />
+                    <TextBlock VerticalAlignment="Center" Text="Stops after silence" />
+                </DockPanel>
+                <Rectangle Style="{StaticResource Divider}" />
+                <DockPanel Style="{StaticResource Row}">
                     <Border DockPanel.Dock="Right" Style="{StaticResource SegmentGroup}">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="TypeSpeakingOption" Style="{StaticResource Segment}" Content="As I speak" GroupName="TypeWhen" />

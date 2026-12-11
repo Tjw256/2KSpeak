@@ -35,7 +35,7 @@ public class KeyboardHookTests
     public async Task DroppedHookSeesNothing()
     {
         // Recovery effectively off, so this shows the drop really cuts the hook off, like Windows does.
-        using var hook = new KeyboardHook(Hotkey.Default, TimeSpan.FromHours(1));
+        using var hook = new KeyboardHook(Hotkey.Default, Hotkey.DefaultHandsFree, TimeSpan.FromHours(1));
         Assert.SkipUnless(await SeesPressAsync(hook), "No interactive desktop to send keys to.");
 
         hook.DropHookForTest();
@@ -47,7 +47,7 @@ public class KeyboardHookTests
     [Fact]
     public async Task DroppedHookComesBackAfterAMissedKey()
     {
-        using var hook = new KeyboardHook(Hotkey.Default, DeadAfter);
+        using var hook = new KeyboardHook(Hotkey.Default, Hotkey.DefaultHandsFree, DeadAfter);
         Assert.SkipUnless(await SeesPressAsync(hook), "No interactive desktop to send keys to.");
 
         hook.DropHookForTest();
@@ -63,7 +63,7 @@ public class KeyboardHookTests
     [Fact]
     public async Task LiveHookKeepsWorking()
     {
-        using var hook = new KeyboardHook(Hotkey.Default, DeadAfter);
+        using var hook = new KeyboardHook(Hotkey.Default, Hotkey.DefaultHandsFree, DeadAfter);
         Assert.SkipUnless(await SeesPressAsync(hook), "No interactive desktop to send keys to.");
 
         // A live hook is never replaced, even while keys arrive (including real typing during the test).

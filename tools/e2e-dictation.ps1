@@ -1,8 +1,10 @@
 ﻿# End-to-end dictation check. Start 2KSpeak with TWOKSPEAK_TEST_AUDIO=<16 kHz WAV> first, then run this.
 # It opens its own text box, takes focus, holds Ctrl+Win for $HoldSeconds via injected keys, and saves what
-# 2KSpeak typed into the box. It refuses to press anything unless its own box has focus, because 2KSpeak
-# types into whatever window is focused.
-param([int]$HoldSeconds = 12, [int]$AfterSeconds = 5, [string]$Out = "$env:TEMP\e2e-typed.txt", [string]$Order = "CtrlWin")
+# 2KSpeak typed into the box. With -Mode HandsFree it taps Ctrl+Win+Alt instead and lets 2KSpeak stop by itself
+# once the WAV ends (the test source then delivers silence). It refuses to press anything unless its own box has
+# focus, because 2KSpeak types into whatever window is focused.
+param([int]$HoldSeconds = 12, [int]$AfterSeconds = 5, [string]$Out = "$env:TEMP\e2e-typed.txt", [string]$Order = "CtrlWin",
+  [ValidateSet("Hold", "HandsFree")][string]$Mode = "Hold")
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -38,13 +40,19 @@ $timer.Add_Tick({
   switch ($script:step) {
     0 { $ok = [K]::Focus($form.Handle); $box.Focus() | Out-Null
         if (-not $ok -or -not $box.Focused) { $script:status = "ABORTED: test window not focused"; $form.Close(); return }
-        [K]::Key($first, $true); Start-Sleep -Milliseconds 60; [K]::Key($second, $true); $timer.Interval = $HoldSeconds * 1000 }
-    1 { if (-not [K]::Focus($form.Handle)) { $script:status = "WARNING: focus moved during hold" }
-        [K]::Key($second, $false); Start-Sleep -Milliseconds 60; [K]::Key($first, $false); $timer.Interval = $AfterSeconds * 1000 }
+        [K]::Key($first, $true); Start-Sleep -Milliseconds 60; [K]::Key($second, $true)
+        if ($Mode -eq "HandsFree") {
+          Start-Sleep -Milliseconds 60; [K]::Key(0xA4, $true); Start-Sleep -Milliseconds 120
+          [K]::Key(0xA4, $false); [K]::Key($second, $false); [K]::Key($first, $false)
+        }
+        $timer.Interval = $HoldSeconds * 1000 }
+    1 { if (-not [K]::Focus($form.Handle)) { $script:status = "WARNING: focus moved during dictation" }
+        if ($Mode -eq "Hold") { [K]::Key($second, $false); Start-Sleep -Milliseconds 60; [K]::Key($first, $false) }
+        $timer.Interval = $AfterSeconds * 1000 }
     2 { $timer.Stop(); [IO.File]::WriteAllText($Out, $box.Text, [Text.Encoding]::UTF8); $form.Close() }
   }
   $script:step++
 })
 $form.Add_Shown({ $timer.Start() })
 [System.Windows.Forms.Application]::Run($form)
-"status: $script:status; order $Order; held ${HoldSeconds}s"
+"status: $script:status; mode $Mode; order $Order; waited ${HoldSeconds}s"

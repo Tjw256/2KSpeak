@@ -79,6 +79,7 @@ public sealed class WorkerClient : IAsyncDisposable
         try
         {
             await EnsureStartedAsync();
+            ScheduleIdleUnload(); // a hold that starts near the idle timeout must not lose the worker mid-sentence
         }
         catch (WorkerException ex)
         {
@@ -154,6 +155,12 @@ public sealed class WorkerClient : IAsyncDisposable
             Log.Write($"worker connection lost: {ex.Message}");
             await StopAsync();
             throw new WorkerException("The recognition worker stopped unexpectedly.", ex);
+        }
+        catch (OperationCanceledException)
+        {
+            // The answer may still arrive and would be read as the next request's; start the next one clean.
+            await StopAsync();
+            throw;
         }
     }
 
