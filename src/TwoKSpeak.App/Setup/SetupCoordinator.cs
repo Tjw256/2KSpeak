@@ -171,7 +171,7 @@ public sealed class SetupCoordinator
             }
             catch (Exception ex)
             {
-                var message = ex is InstallException ? ex.Message : $"Something went wrong while setting up {next.Title.ToLowerInvariant()}.";
+                var message = ex is InstallException install ? L.InstallError(install, L.Title(next.Id)) : L.SetupFailed(L.Title(next.Id));
                 Log.Write($"download of {next.Id} stopped: {ex}");
                 lock (_gate)
                 {

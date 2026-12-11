@@ -130,7 +130,7 @@ public sealed class DictationController
         {
             microphone.Dispose();
             Log.Write($"microphone failed: {ex.Message}");
-            _view.ShowError("Microphone unavailable");
+            _view.ShowError(L.MicrophoneUnavailable);
             return;
         }
 
@@ -235,7 +235,7 @@ public sealed class DictationController
         catch (Exception ex)
         {
             Log.Write($"audio capture failed: {ex}");
-            _view.ShowError("Microphone stopped");
+            _view.ShowError(L.MicrophoneStopped);
         }
         finally
         {
@@ -264,7 +264,7 @@ public sealed class DictationController
         {
             return null;
         }
-        return levelDb < SilentMicrophoneDb ? "Microphone is silent" : "No speech heard";
+        return levelDb < SilentMicrophoneDb ? L.MicrophoneSilent : L.NoSpeech;
     }
 
     private void Dispatch(Session session, SegmenterEvent e)
@@ -325,7 +325,7 @@ public sealed class DictationController
             {
                 // One bad phrase must not stop every later dictation.
                 Log.Write($"dictation work failed: {ex}");
-                _view.ShowError("Dictation failed");
+                _view.ShowError(L.DictationFailed);
             }
         }
     }
@@ -438,7 +438,7 @@ public sealed class DictationController
         if (!_type(typed))
         {
             Log.Write("typing was rejected by Windows (elevated window?)");
-            _view.ShowError("Can't type into this window");
+            _view.ShowError(L.CantType);
         }
         session.Typed.Append(typed);
     }

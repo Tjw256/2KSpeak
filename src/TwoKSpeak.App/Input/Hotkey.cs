@@ -42,17 +42,17 @@ public static class Hotkey
         var count = System.Numerics.BitOperations.PopCount((uint)chord);
         if (count < 2)
         {
-            return "Use at least two modifier keys";
+            return L.TooFewKeys;
         }
         if (count > 3)
         {
-            return "Use at most three modifier keys";
+            return L.TooManyKeys;
         }
         if (chord.HasFlag(Modifiers.Ctrl) && chord.HasFlag(Modifiers.Alt) && !chord.HasFlag(Modifiers.Win))
         {
             // AltGr reports Ctrl+Alt (with Shift for some characters), so typing @ or € on Czech and other layouts
             // would start dictation. No layout puts Win on AltGr, so Ctrl+Win+Alt is safe.
-            return "Ctrl+Alt is AltGr on many keyboard layouts";
+            return L.AltGr;
         }
         return null;
     }

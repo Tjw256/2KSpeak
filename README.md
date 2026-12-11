@@ -59,6 +59,9 @@ cards, `TWOKSPEAK_GPU=<number>` picks one by its DirectX adapter number (details
   again opens Settings.
 - **Settings.** Shortcut, hands-free shortcut and pause, typing mode, phrase pause, cleanup model and device, microphone, speech device, VRAM idle
   timeout, RAM caching, saved history and start with Windows. Changes apply immediately.
+- **Look and language.** The UI follows C17 (github.com/5avannah-Stack/c17): solid cards on black, grey pills, and
+  the tray panel on Windows' acrylic glass (Windows 11 22H2+, solid elsewhere). Every string is in `L.cs`, in Czech when
+  Windows' display language is Czech and English otherwise.
 - **Cleanup.** Hesitation sounds are removed by a word filter; then a small local LLM (Qwen3.5 2B by default, or
   0.8B) deletes fillers and self-corrections ("at five, no, actually at six" → "at six"). It may only delete words:
   any answer that adds, rewords or translates is discarded and the recognised text is typed instead, as it is when

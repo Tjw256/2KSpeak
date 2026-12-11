@@ -38,7 +38,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         SourceInitialized += (_, _) => Dwm.Apply(this, roundCorners: false);
         var version = typeof(SettingsWindow).Assembly.GetName().Version;
-        VersionText.Text = $"2KSpeak {version?.ToString(3)}";
+        VersionText.Text = version?.ToString(3) ?? "";
 
         HotkeyButton.Click += (_, _) => BeginHotkeyCapture(Shortcut.Hold);
         HandsFreeButton.Click += (_, _) => BeginHotkeyCapture(Shortcut.HandsFree);
@@ -91,7 +91,7 @@ public partial class SettingsWindow : Window
         if (_capturing is null)
         {
             HotkeyButton.Content = Hotkey.Format(s.Hotkey);
-            HandsFreeButton.Content = s.HandsFreeHotkey == Modifiers.None ? "Off" : Hotkey.Format(s.HandsFreeHotkey);
+            HandsFreeButton.Content = s.HandsFreeHotkey == Modifiers.None ? L.Off : Hotkey.Format(s.HandsFreeHotkey);
         }
         Fill(HandsFreeSilenceBox, SilenceChoicesSeconds.Append(s.HandsFreeSilenceSeconds).Distinct().Order()
             .Select(sec => ((object?)sec, $"{sec} s")), s.HandsFreeSilenceSeconds);
@@ -104,17 +104,17 @@ public partial class SettingsWindow : Window
         CleanupCpuOption.IsChecked = s.CleanupDevice == RecognitionDevice.Cpu;
         CleanupDevicePanel.IsEnabled = s.Cleanup is Cleanup.SmallModel or Cleanup.LargeModel;
         var microphones = Microphone.DeviceNames();
-        var choices = new List<(object?, string)> { (null, "Default") };
+        var choices = new List<(object?, string)> { (null, L.Default) };
         choices.AddRange(microphones.Select(name => ((object?)name, name)));
         if (s.Microphone is { } saved && !microphones.Contains(saved))
         {
-            choices.Add((saved, $"{saved} (not connected)"));
+            choices.Add((saved, L.NotConnected(saved)));
         }
         Fill(MicrophoneBox, choices, s.Microphone);
         GpuOption.IsChecked = s.Device == RecognitionDevice.Gpu;
         CpuOption.IsChecked = s.Device == RecognitionDevice.Cpu;
         Fill(IdleBox, IdleChoicesMinutes.Append(s.IdleUnloadMinutes).Distinct()
-            .Select(m => ((object?)m, m == 0 ? "Never" : $"{m} min")), s.IdleUnloadMinutes);
+            .Select(m => ((object?)m, m == 0 ? L.Never : $"{m} min")), s.IdleUnloadMinutes);
         IdleBox.IsEnabled = s.Device == RecognitionDevice.Gpu;
         RamToggle.IsChecked = s.KeepModelInRam;
         SaveHistoryToggle.IsChecked = s.SaveHistory;
@@ -129,12 +129,12 @@ public partial class SettingsWindow : Window
     {
         var (label, needs) = cleanup switch
         {
-            Cleanup.Off => ("Off", []),
-            Cleanup.Filter => ("Filler sounds only", []),
+            Cleanup.Off => (L.Off, []),
+            Cleanup.Filter => (L.FillerOnly, []),
             Cleanup.SmallModel => ("Qwen3.5 0.8B", new[] { ComponentId.Cleanup, ComponentId.CleanupSmall }),
             _ => ("Qwen3.5 2B", new[] { ComponentId.Cleanup }),
         };
-        return needs.All(_setup.IsReady) ? label : $"{label} (not downloaded)";
+        return needs.All(_setup.IsReady) ? label : L.NotDownloaded(label);
     }
 
     private static void Fill(ComboBox box, IEnumerable<(object? Value, string Label)> choices, object? selected)
@@ -192,8 +192,8 @@ public partial class SettingsWindow : Window
             return;
         }
         _capturing = shortcut;
-        (shortcut == Shortcut.Hold ? HotkeyButton : HandsFreeButton).Content = "Press keys";
-        ShowHint(shortcut, "Hold 2 or 3 of Ctrl, Win, Alt, Shift. Esc cancels.");
+        (shortcut == Shortcut.Hold ? HotkeyButton : HandsFreeButton).Content = L.PressKeys;
+        ShowHint(shortcut, L.CaptureHint);
         _hook.BeginCapture();
     }
 
@@ -208,7 +208,7 @@ public partial class SettingsWindow : Window
         if (outcome.Chord is { } chord)
         {
             var other = shortcut == Shortcut.Hold ? _settings.Current.HandsFreeHotkey : _settings.Current.Hotkey;
-            if ((Hotkey.Problem(chord) ?? (chord == other ? "Already used by the other shortcut" : null)) is { } problem)
+            if ((Hotkey.Problem(chord) ?? (chord == other ? L.ShortcutTaken : null)) is { } problem)
             {
                 ShowHint(shortcut, problem);
             }

@@ -19,8 +19,23 @@ public enum InstallStage
 
 public sealed record InstallProgress(ComponentId Id, InstallStage Stage, long Done, long Total);
 
-/// <summary>A failure the user has to act on (disk full, damaged or vanished download); network outages are retried instead.</summary>
-public sealed class InstallException(string message, Exception? inner = null) : Exception(message, inner);
+/// <summary>What a user has to act on; the app words it in the user's language from these.</summary>
+public enum InstallProblem { NoSpace, Damaged, Gone, DiskFull, BadArchive }
+
+/// <summary>
+/// A failure the user has to act on (disk full, damaged or vanished download); network outages are retried instead.
+/// <see cref="Exception.Message"/> is English for the log. <paramref name="subject"/> is the file or, for NoSpace, the drive.
+/// </summary>
+public sealed class InstallException(InstallProblem problem, string subject, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public InstallProblem Problem { get; } = problem;
+    public string Subject { get; } = subject;
+    /// <summary>NoSpace: bytes the component needs and bytes free.</summary>
+    public long Needed { get; init; }
+    public long Free { get; init; }
+    /// <summary>Gone: the HTTP status the publisher answered with.</summary>
+    public int Status { get; init; }
+}
 
 /// <summary>
 /// Downloads, verifies and unpacks components. Downloads resume after an interruption, every file is checked against
@@ -117,8 +132,10 @@ public sealed class ComponentInstaller(HttpClient http, string root, string down
         var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root))!);
         if (drive.IsReady && drive.AvailableFreeSpace < needed)
         {
-            throw new InstallException($"Not enough free space on {drive.Name.TrimEnd('\\')}. {component.Title} needs {Gb(needed)}, " +
-                $"{Gb(drive.AvailableFreeSpace)} is free.");
+            var name = drive.Name.TrimEnd('\\');
+            throw new InstallException(InstallProblem.NoSpace, name, $"Not enough free space on {name}. {component.Title} needs {Gb(needed)}, " +
+                $"{Gb(drive.AvailableFreeSpace)} is free.")
+            { Needed = needed, Free = drive.AvailableFreeSpace };
         }
     }
 
@@ -139,7 +156,7 @@ public sealed class ComponentInstaller(HttpClient http, string root, string down
             File.Delete(path);
             if (attempt == 2)
             {
-                throw new InstallException($"{file.FileName} arrived damaged twice.");
+                throw new InstallException(InstallProblem.Damaged, file.FileName, $"{file.FileName} arrived damaged twice.");
             }
         }
     }
@@ -172,7 +189,9 @@ public sealed class ComponentInstaller(HttpClient http, string root, string down
                 {
                     if (++refusals >= 3)
                     {
-                        throw new InstallException($"{file.FileName} is no longer available from its publisher ({(int)response.StatusCode}).");
+                        throw new InstallException(InstallProblem.Gone, file.FileName,
+                            $"{file.FileName} is no longer available from its publisher ({(int)response.StatusCode}).")
+                        { Status = (int)response.StatusCode };
                     }
                     throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
                 }
@@ -185,7 +204,8 @@ public sealed class ComponentInstaller(HttpClient http, string root, string down
             }
             catch (IOException ex) when (IsDiskFull(ex))
             {
-                throw new InstallException($"The disk filled up while downloading {file.FileName}. Free some space and try again.", ex);
+                throw new InstallException(InstallProblem.DiskFull, file.FileName,
+                    $"The disk filled up while downloading {file.FileName}. Free some space and try again.", ex);
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException
                 || (ex is OperationCanceledException && !ct.IsCancellationRequested))
@@ -252,7 +272,7 @@ public sealed class ComponentInstaller(HttpClient http, string root, string down
         }
         if (written.Count == 0)
         {
-            throw new InstallException($"{Path.GetFileName(archive)} did not contain the expected files.");
+            throw new InstallException(InstallProblem.BadArchive, Path.GetFileName(archive), $"{Path.GetFileName(archive)} did not contain the expected files.");
         }
         return written;
     }

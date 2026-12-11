@@ -103,7 +103,7 @@ public partial class App : Application
 
         _setup.Installed += id => Dispatcher.BeginInvoke(() => OnInstalled(id));
         _setup.Failed += message => Dispatcher.BeginInvoke(() =>
-            Notify("Download stopped", $"{message} Open 2KSpeak from the tray to try again."));
+            Notify(L.DownloadStopped, L.OpenToRetry(message)));
         _setup.Start();
         if (settings.GpuSpeedTestPending && _setup.IsReady(ComponentId.GpuMode))
         {
@@ -113,7 +113,7 @@ public partial class App : Application
         {
             ShowSetup();
         }
-        _updater.Ready += () => Dispatcher.BeginInvoke(() => Notify("Update ready", "2KSpeak updates the next time it starts."));
+        _updater.Ready += () => Dispatcher.BeginInvoke(() => Notify(L.UpdateReady, L.UpdatesNextStart));
         _updater.Start();
 
         _showSettingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsName);
@@ -174,8 +174,8 @@ public partial class App : Application
     {
         var speech = _setup!.Status().First(s => s.Component.Id == ComponentId.Speech);
         return speech.State == ComponentState.Failed
-            ? "Speech model download stopped"
-            : $"Speech model still downloading · {100.0 * speech.Done / speech.Component.Size:0}%";
+            ? L.SpeechDownloadStopped
+            : L.SpeechDownloading(100.0 * speech.Done / speech.Component.Size);
     }
 
     private void OnInstalled(ComponentId id)
@@ -185,17 +185,17 @@ public partial class App : Application
         {
             case ComponentId.Speech:
                 _speechReady.TrySetResult();
-                Notify("2KSpeak is ready", $"Hold {hotkey} and speak to type. The rest keeps downloading in the background.");
+                Notify(L.AppReady, L.ReadyToDictate(hotkey));
                 break;
             case ComponentId.Cleanup:
             case ComponentId.CleanupSmall:
-                Notify("Text cleanup is on", "2KSpeak now removes “um”s and words you corrected yourself.");
+                Notify(L.CleanupOn, L.CleanupOnDetail);
                 break;
             case ComponentId.GpuMode when _settings.Current.GpuSpeedTestPending:
                 _ = RunGpuSpeedTestAsync();
                 break;
             case ComponentId.GpuMode:
-                Notify("GPU mode is on", "Dictation now runs on your graphics card, which is much faster.");
+                Notify(L.GpuOn, L.GpuOnDetail);
                 break;
         }
         if (id is ComponentId.Speech or ComponentId.GpuMode)
@@ -232,7 +232,7 @@ public partial class App : Application
         _settings!.Update(s => s.WithSpeedTestResult(faster));
         if (faster)
         {
-            Notify("GPU mode is on", "Your graphics chip is faster than the processor, so dictation now runs on it.");
+            Notify(L.GpuOn, L.GpuWonDetail);
         }
     }
 
@@ -253,9 +253,9 @@ public partial class App : Application
         _idleIcon = IconFactory.FromDrawings((ImageSource)Resources["IconSmall"], (ImageSource)Resources["IconLarge"], TrayIconSizes);
         _listeningIcon = IconFactory.FromDrawings((ImageSource)Resources["IconSmallListening"], (ImageSource)Resources["IconLargeListening"], TrayIconSizes);
 
-        var settingsItem = new MenuItem { Header = "Settings" };
+        var settingsItem = new MenuItem { Header = L.Settings };
         settingsItem.Click += (_, _) => ShowSettings();
-        var quit = new MenuItem { Header = "Quit 2KSpeak" };
+        var quit = new MenuItem { Header = L.Quit };
         quit.Click += (_, _) => Shutdown();
         _tray = new TaskbarIcon
         {
@@ -276,9 +276,8 @@ public partial class App : Application
         _tray.ForceCreate();
     }
 
-    private static string TrayToolTip(AppSettings settings) => settings.HandsFreeHotkey == Modifiers.None
-        ? $"2KSpeak · hold {Hotkey.Format(settings.Hotkey)} to dictate"
-        : $"2KSpeak · hold {Hotkey.Format(settings.Hotkey)} to dictate, tap {Hotkey.Format(settings.HandsFreeHotkey)} for hands-free";
+    private static string TrayToolTip(AppSettings settings) => L.TrayHint(Hotkey.Format(settings.Hotkey),
+        settings.HandsFreeHotkey == Modifiers.None ? null : Hotkey.Format(settings.HandsFreeHotkey));
 
     /// <summary>A fresh copy each time: TaskbarIcon disposes the icon it is replacing.</summary>
     private System.Drawing.Icon TrayIcon(bool listening) => (System.Drawing.Icon)(listening ? _listeningIcon! : _idleIcon!).Clone();
