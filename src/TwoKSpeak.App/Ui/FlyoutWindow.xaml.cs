@@ -17,7 +17,7 @@ using static TwoKSpeak.App.Input.NativeMethods;
 namespace TwoKSpeak.App.Ui;
 
 /// <summary>
-/// Left-click tray panel: model status, downloads and updates, the last transcripts (click to copy) and the
+/// Left-click tray panel: model status, downloads, the last transcripts (click to copy) and the
 /// GPU/CPU switch.
 /// Opens next to the tray and closes as soon as it loses focus.
 /// </summary>
@@ -35,21 +35,19 @@ public partial class FlyoutWindow : Window
     private readonly WorkerClient _worker;
     private readonly CuratorClient _curator;
     private readonly SetupCoordinator _setup;
-    private readonly Updater _updater;
     private readonly DispatcherTimer _vramTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private long _hiddenAt;
     private bool _listening;
     private long? _vramBytes;
 
     public FlyoutWindow(SettingsStore settings, HistoryStore history, WorkerClient worker, CuratorClient curator,
-        SetupCoordinator setup, Updater updater, Action openSettings, Action openSetup, Action restartToUpdate)
+        SetupCoordinator setup, Action openSettings, Action openSetup)
     {
         _settings = settings;
         _history = history;
         _worker = worker;
         _curator = curator;
         _setup = setup;
-        _updater = updater;
         InitializeComponent();
         SourceInitialized += (_, _) =>
         {
@@ -67,7 +65,6 @@ public partial class FlyoutWindow : Window
             HideFlyout();
             openSetup();
         };
-        UpdateRow.Click += (_, _) => restartToUpdate();
         GpuOption.Checked += (_, _) => _settings.Update(s => s with { Device = RecognitionDevice.Gpu });
         CpuOption.Checked += (_, _) => _settings.Update(s => s with { Device = RecognitionDevice.Cpu });
         FilterOption.Checked += (_, _) => _settings.Update(s => s with { Cleanup = Cleanup.Filter });
@@ -93,7 +90,6 @@ public partial class FlyoutWindow : Window
                 RefreshStatus();
             }
         });
-        _updater.Ready += () => Ui(RefreshStatus);
         _vramTimer.Tick += async (_, _) => await UpdateVramAsync();
     }
 
@@ -179,7 +175,7 @@ public partial class FlyoutWindow : Window
         StatusDetail.Text = "· " + detail;
     }
 
-    /// <summary>The component downloading now (or the one that stopped), and a downloaded update.</summary>
+    /// <summary>The component downloading now, or the one that stopped.</summary>
     private void RefreshDownloads()
     {
         var current = _setup.Status().FirstOrDefault(s => s.State is ComponentState.Working or ComponentState.Failed);
@@ -196,8 +192,6 @@ public partial class FlyoutWindow : Window
             SetupMeter.Value = percent / 100;
             SetupMeter.Visibility = current.State == ComponentState.Failed ? Visibility.Collapsed : Visibility.Visible;
         }
-        UpdateRow.Visibility = _updater.ReadyVersion is null ? Visibility.Collapsed : Visibility.Visible;
-        UpdateText.Text = L.UpdateReadyOf(_updater.ReadyVersion);
     }
 
     /// <summary>VRAM held by 2KSpeak: the speech worker and the cleanup model, whichever run on the GPU.</summary>

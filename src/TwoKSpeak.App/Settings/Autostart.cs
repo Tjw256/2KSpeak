@@ -22,6 +22,23 @@ public static class Autostart
         }
     }
 
+    /// <summary>Re-points a registration whose exe no longer exists (the app moved) at <paramref name="executable"/>.</summary>
+    public static void RepairPath(string executable)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (key?.GetValue(ValueName) is string registered && !File.Exists(registered.Trim('"')))
+            {
+                key.SetValue(ValueName, $"\"{executable}\"");
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            // Start-with-Windows stays as it was; Settings shows its real state.
+        }
+    }
+
     public static bool IsRegistered()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);

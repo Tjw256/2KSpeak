@@ -42,7 +42,6 @@ public partial class App : Application
     private SettingsWindow? _settingsWindow;
     private SetupCoordinator? _setup;
     private SetupWindow? _setupWindow;
-    private Updater? _updater;
     /// <summary>Completes once speech recognition is downloaded; dictation starts then.</summary>
     private readonly TaskCompletionSource _speechReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _shutdown = new();
@@ -94,8 +93,7 @@ public partial class App : Application
         _worker = new WorkerClient(() => _settings.Current, _setup.IsReady);
         _curator = new CuratorClient(() => _settings.Current, _setup.IsReady);
         _hook = new KeyboardHook(settings.Hotkey, settings.HandsFreeHotkey);
-        _updater = new Updater();
-        _flyout = new FlyoutWindow(_settings, _history, _worker, _curator, _setup, _updater, ShowSettings, ShowSetup, RestartToUpdate);
+        _flyout = new FlyoutWindow(_settings, _history, _worker, _curator, _setup, ShowSettings, ShowSetup);
         var view = new ListeningView(new OverlayWindow(), listening => Dispatcher.BeginInvoke(() => SetListening(listening)));
         _settings.Changed += OnSettingsChanged;
         _dictation = Task.Run(() => RunDictationAsync(view, _shutdown.Token));
@@ -113,8 +111,6 @@ public partial class App : Application
         {
             ShowSetup();
         }
-        _updater.Ready += () => Dispatcher.BeginInvoke(() => Notify(L.UpdateReady, L.UpdatesNextStart));
-        _updater.Start();
 
         _showSettingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsName);
         ThreadPool.RegisterWaitForSingleObject(_showSettingsSignal, (_, _) => Dispatcher.BeginInvoke(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
@@ -308,14 +304,6 @@ public partial class App : Application
         _setupWindow.ShowAndActivate();
     }
 
-    private void RestartToUpdate()
-    {
-        // The updater exits this process; take the tray icon down first so no ghost icon is left behind.
-        _tray?.Dispose();
-        _tray = null;
-        _updater!.ApplyAndRestart();
-    }
-
     private void OnSettingsChanged(AppSettings previous, AppSettings current)
     {
         if (previous.Hotkey != current.Hotkey || previous.HandsFreeHotkey != current.HandsFreeHotkey)
@@ -412,7 +400,6 @@ public partial class App : Application
         _curator?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
         _vad?.Dispose();
         _ramCache?.Dispose();
-        _updater?.Dispose();
         _tray?.Dispose();
         _idleIcon?.Dispose();
         _listeningIcon?.Dispose();

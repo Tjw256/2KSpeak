@@ -70,7 +70,6 @@ public static class L
     // Tray panel
     public static string Settings => T("Settings", "Nastavení");
     public static string Details => T("Details", "Podrobnosti");
-    public static string Restart => T("Restart", "Restartovat");
     public static string HoldToDictate(string hotkey) => T($"Hold {hotkey} to dictate", $"Podrž {hotkey} a diktuj");
     public static string Listening => T("Listening", "Poslouchám");
     public static string SettingUp => T("Setting up", "Připravuje se");
@@ -83,7 +82,6 @@ public static class L
     public static string DownloadStoppedOf(string title) => T($"Download stopped · {title}", $"Stahování se zastavilo · {title}");
     public static string WaitingForInternetOf(string title) => T($"Waiting for internet · {title}", $"Čeká se na internet · {title}");
     public static string DownloadingOf(string title, double percent) => T($"Downloading {title} · {percent:0}%", $"Stahuje se {title} · {percent:0} %");
-    public static string UpdateReadyOf(string? version) => T($"Update ready · {version}", $"Aktualizace připravena · {version}");
     public static string Speech => T("Speech", "Řeč");
     public static string Filter => T("Filter", "Filtr");
     public static string Copied => T("Copied", "Zkopírováno");
@@ -172,8 +170,6 @@ public static class L
     public static string OpenToRetry(string message) => T(
         $"{message} Open 2KSpeak from the tray to try again.",
         $"{message} Otevři 2KSpeak v oznamovací oblasti a zkus to znovu.");
-    public static string UpdateReady => T("Update ready", "Aktualizace připravena");
-    public static string UpdatesNextStart => T("2KSpeak updates the next time it starts.", "2KSpeak se aktualizuje při příštím spuštění.");
     public static string ReadyToDictate(string hotkey) => T(
         $"Hold {hotkey} and speak to type. The rest keeps downloading in the background.",
         $"Podrž {hotkey} a mluv, text se napíše sám. Zbytek se dál stahuje na pozadí.");

@@ -4,9 +4,10 @@ Local push-to-talk dictation for Windows. Hold **Ctrl+Win**, speak, and the text
 
 ## Install
 
-Download **2KSpeak-Setup.exe** from the [latest release](https://github.com/Tjw256/2KSpeak/releases/latest) and run
-it. The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC": click
-**More info**, then **Run anyway**.
+Install and update it from **TStore** (store.5avannah.com), which offers it to everyone T grants 2KSpeak in TID.
+The installer from the [latest release](https://github.com/Tjw256/2KSpeak/releases/latest) also runs by hand. It
+isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC": click **More info**, then
+**Run anyway**.
 
 On first start 2KSpeak downloads what it needs from the original publishers, each file checked against a pinned
 SHA-256: speech recognition first (0.7 GB, enough to dictate), then text cleanup (1.4 GB), then GPU mode on a
@@ -14,9 +15,8 @@ supported graphics card (see below; 3.2 GB on NVIDIA with CUDA and cuDNN, 1.3 GB
 installed beforehand, not even CUDA. A setup window explains each part; it can be closed, and downloads resume after a lost connection or a
 restart. Until GPU mode arrives, dictation runs on the CPU.
 
-Updates download silently from GitHub releases and apply the next time 2KSpeak starts, or right away from
-"Update ready · Restart" in the tray panel. Uninstalling (Settings → Apps) also removes the downloaded models,
-settings and history.
+TStore updates it; the app has no updater of its own. Uninstalling (Settings → Apps) also removes the downloaded
+models, settings and history.
 
 ## GPU support
 
@@ -97,11 +97,14 @@ End-to-end check without a microphone: start `2KSpeak.exe` with `TWOKSPEAK_TEST_
 (the app then "hears" that file instead of the microphone), then run `tools/e2e-dictation.ps1`. Quit it afterwards:
 while it runs it also answers the real shortcut, and types the WAV's text instead of what you say.
 
-Releases: pushing a `v*` tag runs `.github/workflows/release.yml`, which publishes the app and worker self-contained,
-packs them with Velopack (`vpk`, with the Visual C++ runtime as a prerequisite) and publishes the GitHub release
-that installed copies update from. The DirectML worker goes into `publish\dml`, next to the CUDA one. Release notes
-come from `docs/release-notes.md`. The app installs to `%LOCALAPPDATA%\2KSpeak.App`; downloads stay in
-`%LOCALAPPDATA%\2KSpeak`, because Setup wipes its own folder on a repair.
+Releases: pushing a `v*` tag runs `.github/workflows/release.yml`. `installer/build.ps1` publishes the app and
+worker self-contained (the DirectML worker into `publish\dml`) and compiles `installer/2kspeak.iss` with Inno Setup
+(dark wizard, Czech or English by Windows' language, the Visual C++ runtime when missing). The workflow attaches
+`2KSpeak-<version>-Setup.exe` and `SHA256SUMS` to the GitHub release, whose text is `docs/release-notes.md`, written
+under `## Čeština` and `## English`. TStore (app id `2kspeak`) takes the release in within minutes and installs it
+with `/VERYSILENT`; its installed name must stay "2KSpeak". CI builds the installer on every PR. The app installs to
+`%LOCALAPPDATA%\Programs\2KSpeak`; downloads stay in `%LOCALAPPDATA%\2KSpeak` and settings in `%APPDATA%\2KSpeak`.
+The installer removes an older Velopack copy (`%LOCALAPPDATA%\2KSpeak.App`) and keeps its downloads.
 
 Logs: `%LOCALAPPDATA%\2KSpeak\logs` (`app.log`, `worker.log`) — timings and errors only, never transcript text.
 

@@ -32,7 +32,7 @@
                         ToolTip="{x:Static app:L.Settings}" AutomationProperties.Name="{x:Static app:L.Settings}" />
             </Grid>
 
-            <!-- Downloads in progress and a waiting update; each opens what it describes. -->
+            <!-- A download in progress or stopped; opens the setup window. -->
             <Button x:Name="SetupRow" Style="{StaticResource RowButton}" Margin="-8,10,0,0" Visibility="Collapsed">
                 <StackPanel>
                     <DockPanel>
@@ -41,12 +41,6 @@
                     </DockPanel>
                     <ProgressBar x:Name="SetupMeter" Style="{StaticResource Meter}" Margin="0,8,0,2" />
                 </StackPanel>
-            </Button>
-            <Button x:Name="UpdateRow" Style="{StaticResource RowButton}" Margin="-8,4,0,0" Visibility="Collapsed">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Margin="12,0,0,0" FontWeight="SemiBold" Text="{x:Static app:L.Restart}" />
-                    <TextBlock x:Name="UpdateText" Foreground="{StaticResource Text2}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
             </Button>
 
             <StackPanel x:Name="HistoryList" Margin="-8,10,0,0" />
