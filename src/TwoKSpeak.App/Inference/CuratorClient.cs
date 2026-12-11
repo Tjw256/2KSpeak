@@ -176,11 +176,29 @@ public sealed class CuratorClient : IAsyncDisposable
         {
             server = await LlamaServer.StartAsync(AppPaths.LlamaRuntime, path, gpu: null, CancellationToken.None);
         }
+        await WarmPromptAsync(server);
         ActiveDevice = device;
         Log.Write($"cleanup model {model} ready ({device}) in {watch.ElapsedMilliseconds} ms");
         StateChanged?.Invoke();
         ScheduleIdleStop();
         return server;
+    }
+
+    /// <summary>
+    /// Runs the instructions and examples through the model once, while the user is still speaking. llama-server keeps
+    /// that prefix cached, so the first real cleanup only processes the transcript instead of timing out on the prompt.
+    /// </summary>
+    private static async Task WarmPromptAsync(LlamaServer server)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await server.CompleteAsync(CuratorPrompt.Build("Okay."), timeout.Token);
+        }
+        catch (Exception ex) when (ex is CuratorException or OperationCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
+        {
+            Log.Write($"cleanup warm-up skipped: {ex.Message}");
+        }
     }
 
     private void ScheduleIdleStop()

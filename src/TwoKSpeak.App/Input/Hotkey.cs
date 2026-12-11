@@ -14,6 +14,7 @@ public enum Modifiers
 public static class Hotkey
 {
     public const Modifiers Default = Modifiers.Ctrl | Modifiers.Win;
+    public const Modifiers DefaultHandsFree = Modifiers.Ctrl | Modifiers.Win | Modifiers.Alt;
 
     public const ushort LShift = 0xA0;
     public const ushort RShift = 0xA1;
@@ -47,9 +48,10 @@ public static class Hotkey
         {
             return "Use at most three modifier keys";
         }
-        if (chord.HasFlag(Modifiers.Ctrl) && chord.HasFlag(Modifiers.Alt))
+        if (chord.HasFlag(Modifiers.Ctrl) && chord.HasFlag(Modifiers.Alt) && !chord.HasFlag(Modifiers.Win))
         {
-            // AltGr reports Ctrl+Alt, so typing @ or € on Czech and other layouts would start dictation.
+            // AltGr reports Ctrl+Alt (with Shift for some characters), so typing @ or € on Czech and other layouts
+            // would start dictation. No layout puts Win on AltGr, so Ctrl+Win+Alt is safe.
             return "Ctrl+Alt is AltGr on many keyboard layouts";
         }
         return null;

@@ -45,8 +45,15 @@ var loading = Task.Run(() =>
         FeatureBucketFrames = device != ComputeDevice.Cpu ? 200 : 0,
     };
     var loadMs = watch.ElapsedMilliseconds;
-    // The first run initialises cuDNN/cuBLAS (~0.8 s); pay it now rather than on the first phrase.
+    // The first run initialises cuDNN/cuBLAS (~0.8 s); pay it now rather than on the first phrase. On a GPU each new
+    // input-length bucket costs ~180 ms once, and real phrases (3 s of context plus the phrase) land in the 4-8 s
+    // buckets, so plan those too while the user is still speaking.
     recognizer.Transcribe(new float[16000]);
+    if (device != ComputeDevice.Cpu)
+    {
+        recognizer.Transcribe(new float[16000 * 7 / 2]);
+        recognizer.Transcribe(new float[16000 * 11 / 2]);
+    }
     Log($"loaded {device} in {loadMs} ms, warm-up done at {watch.ElapsedMilliseconds} ms");
     return recognizer;
 });

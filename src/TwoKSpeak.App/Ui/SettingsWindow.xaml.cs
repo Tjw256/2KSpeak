@@ -17,13 +17,17 @@ public partial class SettingsWindow : Window
 {
     private static readonly int[] PauseChoicesMs = [300, 500, 750, 1000, 1500];
     private static readonly int[] IdleChoicesMinutes = [1, 5, 10, 30, 60, 0];
+    private static readonly int[] SilenceChoicesSeconds = [2, 3, 5, 8];
 
     private readonly SettingsStore _settings;
     private readonly HistoryStore _history;
     private readonly KeyboardHook _hook;
     private readonly SetupCoordinator _setup;
     private bool _loading;
-    private bool _capturing;
+    /// <summary>Which shortcut a capture in progress is for; null when none is.</summary>
+    private Shortcut? _capturing;
+
+    private enum Shortcut { Hold, HandsFree }
 
     public SettingsWindow(SettingsStore settings, HistoryStore history, KeyboardHook hook, SetupCoordinator setup)
     {
@@ -36,7 +40,9 @@ public partial class SettingsWindow : Window
         var version = typeof(SettingsWindow).Assembly.GetName().Version;
         VersionText.Text = $"2KSpeak {version?.ToString(3)}";
 
-        HotkeyButton.Click += (_, _) => BeginHotkeyCapture();
+        HotkeyButton.Click += (_, _) => BeginHotkeyCapture(Shortcut.Hold);
+        HandsFreeButton.Click += (_, _) => BeginHotkeyCapture(Shortcut.HandsFree);
+        HandsFreeSilenceBox.SelectionChanged += (_, _) => Apply(HandsFreeSilenceBox, (s, seconds) => s with { HandsFreeSilenceSeconds = (int)seconds! });
         _hook.CaptureCompleted += outcome => Dispatcher.BeginInvoke(() => EndHotkeyCapture(outcome));
         PauseBox.SelectionChanged += (_, _) => Apply(PauseBox, (s, ms) => s with { PauseMs = (int)ms! });
         TypeSpeakingOption.Checked += (_, _) => Apply(s => s with { TypeWhen = TypeWhen.Speaking });
@@ -82,10 +88,14 @@ public partial class SettingsWindow : Window
     {
         _loading = true;
         var s = _settings.Current;
-        if (!_capturing)
+        if (_capturing is null)
         {
             HotkeyButton.Content = Hotkey.Format(s.Hotkey);
+            HandsFreeButton.Content = s.HandsFreeHotkey == Modifiers.None ? "Off" : Hotkey.Format(s.HandsFreeHotkey);
         }
+        Fill(HandsFreeSilenceBox, SilenceChoicesSeconds.Append(s.HandsFreeSilenceSeconds).Distinct().Order()
+            .Select(sec => ((object?)sec, $"{sec} s")), s.HandsFreeSilenceSeconds);
+        HandsFreeSilenceBox.IsEnabled = s.HandsFreeHotkey != Modifiers.None;
         Fill(PauseBox, PauseChoicesMs.Append(s.PauseMs).Distinct().Order().Select(ms => ((object?)ms, $"{ms} ms")), s.PauseMs);
         TypeSpeakingOption.IsChecked = s.TypeWhen == TypeWhen.Speaking;
         TypeReleasedOption.IsChecked = s.TypeWhen == TypeWhen.Released;
@@ -175,43 +185,49 @@ public partial class SettingsWindow : Window
     /// Hotkey recording happens in the keyboard hook, which hides the keys from Windows meanwhile, so trying a
     /// combination like Win+Alt doesn't also trigger whatever Windows maps to it.
     /// </summary>
-    private void BeginHotkeyCapture()
+    private void BeginHotkeyCapture(Shortcut shortcut)
     {
-        if (_capturing)
+        if (_capturing is not null)
         {
             return;
         }
-        _capturing = true;
-        HotkeyButton.Content = "Press keys";
-        ShowHotkeyHint("Hold 2 or 3 of Ctrl, Win, Alt, Shift. Esc cancels.");
+        _capturing = shortcut;
+        (shortcut == Shortcut.Hold ? HotkeyButton : HandsFreeButton).Content = "Press keys";
+        ShowHint(shortcut, "Hold 2 or 3 of Ctrl, Win, Alt, Shift. Esc cancels.");
         _hook.BeginCapture();
     }
 
     private void EndHotkeyCapture(CaptureOutcome outcome)
     {
-        if (!_capturing)
+        if (_capturing is not { } shortcut)
         {
             return;
         }
-        _capturing = false;
-        ShowHotkeyHint(null);
+        _capturing = null;
+        ShowHint(shortcut, null);
         if (outcome.Chord is { } chord)
         {
-            if (Hotkey.Problem(chord) is { } problem)
+            var other = shortcut == Shortcut.Hold ? _settings.Current.HandsFreeHotkey : _settings.Current.Hotkey;
+            if ((Hotkey.Problem(chord) ?? (chord == other ? "Already used by the other shortcut" : null)) is { } problem)
             {
-                ShowHotkeyHint(problem);
+                ShowHint(shortcut, problem);
             }
-            else
+            else if (shortcut == Shortcut.Hold)
             {
                 _settings.Update(s => s with { Hotkey = chord });
             }
+            else
+            {
+                _settings.Update(s => s with { HandsFreeHotkey = chord });
+            }
         }
-        HotkeyButton.Content = Hotkey.Format(_settings.Current.Hotkey);
+        Load();
     }
 
-    private void ShowHotkeyHint(string? text)
+    private void ShowHint(Shortcut shortcut, string? text)
     {
-        HotkeyHint.Text = text ?? "";
-        HotkeyHint.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        var hint = shortcut == Shortcut.Hold ? HotkeyHint : HandsFreeHint;
+        hint.Text = text ?? "";
+        hint.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 }

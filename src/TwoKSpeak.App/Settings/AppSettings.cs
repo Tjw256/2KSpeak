@@ -37,6 +37,10 @@ public enum TypeWhen
 public sealed record AppSettings
 {
     public Modifiers Hotkey { get; init; } = Input.Hotkey.Default;
+    /// <summary>Tapped to dictate without holding; recording stops after <see cref="HandsFreeSilenceSeconds"/>. None is off.</summary>
+    public Modifiers HandsFreeHotkey { get; init; } = Input.Hotkey.DefaultHandsFree;
+    /// <summary>Hands-free only: this long without speech ends the dictation.</summary>
+    public int HandsFreeSilenceSeconds { get; init; } = 3;
     public RecognitionDevice Device { get; init; } = RecognitionDevice.Gpu;
     /// <summary>GPU mode only: minutes without dictation before the worker exits and VRAM is freed; 0 keeps it loaded.</summary>
     public int IdleUnloadMinutes { get; init; } = 5;
@@ -63,6 +67,8 @@ public sealed record AppSettings
 
     public const int PauseMinMs = 250;
     public const int PauseMaxMs = 1500;
+    public const int HandsFreeSilenceMinSeconds = 1;
+    public const int HandsFreeSilenceMaxSeconds = 30;
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -97,13 +103,19 @@ public sealed record AppSettings
             ? this with { Device = RecognitionDevice.Gpu, CleanupDevice = RecognitionDevice.Gpu, GpuSpeedTestPending = false }
             : this with { GpuSpeedTestPending = false };
 
-    /// <summary>Clamps values a hand-edited file could put out of range.</summary>
-    public AppSettings Normalized() => this with
+    /// <summary>Clamps values a hand-edited file could put out of range. A hands-free chord that clashes is turned off.</summary>
+    public AppSettings Normalized()
     {
-        Hotkey = Input.Hotkey.Problem(Hotkey) is null ? Hotkey : Input.Hotkey.Default,
-        IdleUnloadMinutes = Math.Clamp(IdleUnloadMinutes, 0, 24 * 60),
-        PauseMs = Math.Clamp(PauseMs, PauseMinMs, PauseMaxMs),
-    };
+        var hotkey = Input.Hotkey.Problem(Hotkey) is null ? Hotkey : Input.Hotkey.Default;
+        return this with
+        {
+            Hotkey = hotkey,
+            HandsFreeHotkey = HandsFreeHotkey != hotkey && Input.Hotkey.Problem(HandsFreeHotkey) is null ? HandsFreeHotkey : Modifiers.None,
+            HandsFreeSilenceSeconds = Math.Clamp(HandsFreeSilenceSeconds, HandsFreeSilenceMinSeconds, HandsFreeSilenceMaxSeconds),
+            IdleUnloadMinutes = Math.Clamp(IdleUnloadMinutes, 0, 24 * 60),
+            PauseMs = Math.Clamp(PauseMs, PauseMinMs, PauseMaxMs),
+        };
+    }
 }
 
 /// <summary>Current settings plus persistence. Every change is saved immediately and announced once.</summary>

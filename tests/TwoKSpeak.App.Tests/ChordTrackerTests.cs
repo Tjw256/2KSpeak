@@ -259,6 +259,78 @@ public class ChordTrackerTests
     }
 
     [Fact]
+    public void AddingAltToTheHeldChordTurnsItIntoAHandsFreeTap()
+    {
+        var tracker = new ChordTracker(Hotkey.Default, Hotkey.DefaultHandsFree);
+        tracker.Process(LCtrl, down: true, ownInjection: false);
+        Assert.Equal(ChordSignal.Start, tracker.Process(LWin, down: true, ownInjection: false).Signal); // recording already
+
+        var alt = tracker.Process(LAlt, down: true, ownInjection: false);
+        Assert.True(alt.Swallow);
+        Assert.Equal(ChordSignal.None, alt.Signal);
+        Assert.Empty(alt.Inject);
+
+        var release = tracker.Process(LAlt, down: false, ownInjection: false);
+        Assert.True(release.Swallow);
+        Assert.Equal(ChordSignal.HandsFree, release.Signal);
+        Assert.True(tracker.Process(LWin, down: false, ownInjection: false).Swallow);
+        Assert.Equal(ChordSignal.None, tracker.Process(LCtrl, down: false, ownInjection: false).Signal);
+        Assert.False(tracker.IsRecording);
+    }
+
+    [Fact]
+    public void HandsFreeChordStartsWhenAltComesFirst()
+    {
+        var tracker = new ChordTracker(Hotkey.Default, Hotkey.DefaultHandsFree);
+        Assert.Equal(HookDecision.PassThrough, tracker.Process(LAlt, down: true, ownInjection: false));
+        Assert.Equal(HookDecision.PassThrough, tracker.Process(LCtrl, down: true, ownInjection: false)); // Ctrl+Alt isn't a chord
+
+        var start = tracker.Process(LWin, down: true, ownInjection: false);
+
+        Assert.Equal(ChordSignal.Start, start.Signal);
+        Assert.Contains(new KeyStroke(MenuMask, true), start.Inject);                // Alt's release opens no menu
+        Assert.Contains(new KeyStroke(LAlt, false), start.Inject);
+        Assert.Contains(new KeyStroke(LCtrl, false), start.Inject);
+        Assert.Equal(ChordSignal.HandsFree, tracker.Process(LCtrl, down: false, ownInjection: false).Signal);
+    }
+
+    [Fact]
+    public void HoldingWithoutAltStillStopsOnRelease()
+    {
+        var tracker = new ChordTracker(Hotkey.Default, Hotkey.DefaultHandsFree);
+        tracker.Process(LCtrl, down: true, ownInjection: false);
+        tracker.Process(LWin, down: true, ownInjection: false);
+
+        Assert.Equal(ChordSignal.Stop, tracker.Process(LWin, down: false, ownInjection: false).Signal);
+    }
+
+    [Fact]
+    public void FourthModifierCancelsAndReplaysForWindows()
+    {
+        // Ctrl+Win+Alt+Shift is the Office key on Windows; it must still reach Windows.
+        var tracker = new ChordTracker(Hotkey.Default, Hotkey.DefaultHandsFree);
+        tracker.Process(LCtrl, down: true, ownInjection: false);
+        tracker.Process(LWin, down: true, ownInjection: false);
+        tracker.Process(LAlt, down: true, ownInjection: false);
+
+        var shift = tracker.Process(LShift, down: true, ownInjection: false);
+
+        Assert.Equal(ChordSignal.Cancel, shift.Signal);
+        Assert.Equal(4, shift.Inject.Count);
+        Assert.Equal(new KeyStroke(LShift, true), shift.Inject[^1]);
+        Assert.False(tracker.IsRecording);
+    }
+
+    [Fact]
+    public void WithoutAHandsFreeChordAltStillCancels()
+    {
+        Down(LCtrl);
+        Down(LWin);
+
+        Assert.Equal(ChordSignal.Cancel, Down(LAlt).Signal);
+    }
+
+    [Fact]
     public void ForgettingKeepsAHeldChord()
     {
         Down(LCtrl);
@@ -278,6 +350,8 @@ public class HotkeyTests
     [InlineData(Modifiers.Win | Modifiers.Alt | Modifiers.Shift, null)]
     [InlineData(Modifiers.Ctrl, "Use at least two modifier keys")]
     [InlineData(Modifiers.Ctrl | Modifiers.Alt, "Ctrl+Alt is AltGr on many keyboard layouts")]
+    [InlineData(Modifiers.Ctrl | Modifiers.Alt | Modifiers.Shift, "Ctrl+Alt is AltGr on many keyboard layouts")]
+    [InlineData(Modifiers.Ctrl | Modifiers.Win | Modifiers.Alt, null)]
     [InlineData(Modifiers.Ctrl | Modifiers.Win | Modifiers.Alt | Modifiers.Shift, "Use at most three modifier keys")]
     public void ValidatesChords(Modifiers chord, string? problem)
     {

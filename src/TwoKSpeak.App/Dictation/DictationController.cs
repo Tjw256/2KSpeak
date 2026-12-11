@@ -19,13 +19,22 @@ public interface IDictationView
     void ShowPreview(string text);
     void ShowError(string message);
     void Hide();
+    /// <summary>Hands-free dictation started or ended; the user may be away from the screen.</summary>
+    void PlayCue(DictationCue cue);
+}
+
+public enum DictationCue
+{
+    HandsFreeStarted,
+    HandsFreeEnded,
 }
 
 /// <summary>
-/// Runs dictation sessions: one per hotkey hold. Audio is segmented into phrases as it arrives; phrases are
-/// transcribed, cleaned and typed strictly in order by a single processor, so a new hold can start recording while
-/// the previous one is still finishing without their text interleaving. Text is typed phrase by phrase, or all at
-/// once on release (the session's <see cref="TypeWhen"/>).
+/// Runs dictation sessions: one per hotkey hold, or per hands-free tap, which records until the speaker stays quiet
+/// for the configured time (pressing either shortcut again ends it sooner). Audio is segmented into phrases as it
+/// arrives; phrases are transcribed, cleaned and typed strictly in order by a single processor, so a new hold can start
+/// recording while the previous one is still finishing without their text interleaving. Text is typed phrase by
+/// phrase, or all at once when the dictation ends (the session's <see cref="TypeWhen"/>).
 /// </summary>
 public sealed class DictationController
 {
@@ -38,6 +47,10 @@ public sealed class DictationController
     private readonly Func<string, bool> _type;
     /// <summary>Peak level below which the microphone is treated as muted (normal room noise is well above).</summary>
     private const double SilentMicrophoneDb = -60;
+    /// <summary>Length of one microphone window (512 samples at 16 kHz).</summary>
+    private const double WindowSeconds = 0.032;
+    /// <summary>Speech probability that counts as talking for the hands-free silence timer (the segmenter's start threshold).</summary>
+    private const float SpeechProbability = 0.5f;
     /// <summary>Cleaning one phrase may delay it at most this long; after that the phrase is typed as recognised.</summary>
     private static readonly TimeSpan PhraseCleanupTimeout = TimeSpan.FromSeconds(2.5);
     /// <summary>Budget for cleaning a whole dictation on release (covers a cold model load plus ~6 ms/char on CPU).</summary>
@@ -47,6 +60,8 @@ public sealed class DictationController
     private readonly Channel<Work> _work = Channel.CreateUnbounded<Work>(new UnboundedChannelOptions { SingleReader = true });
     private Session? _current;
     private int _nextSessionId;
+    /// <summary>The press in progress ended a hands-free dictation; its release must not start or stop anything.</summary>
+    private bool _pressEndedHandsFree;
 
     public DictationController(Func<AppSettings> settings, WorkerClient worker, CuratorClient curator, SileroVad vad,
         IDictationView view, Func<AppSettings, IAudioSource> audioSource, Func<string, bool>? typer = null)
@@ -68,13 +83,25 @@ public sealed class DictationController
         var processor = ProcessAsync(ct);
         await foreach (var signal in signals.ReadAllAsync(ct))
         {
+            if (_pressEndedHandsFree && signal != ChordSignal.Start)
+            {
+                _pressEndedHandsFree = false; // this press's release (or the key that interrupted it)
+                continue;
+            }
             switch (signal)
             {
+                case ChordSignal.Start when _current is { HandsFree: true, Ended: false } running:
+                    End(running);
+                    _pressEndedHandsFree = true;
+                    break;
                 case ChordSignal.Start:
                     await BeginAsync();
                     break;
                 case ChordSignal.Stop:
                     End();
+                    break;
+                case ChordSignal.HandsFree:
+                    ContinueHandsFree();
                     break;
                 case ChordSignal.Cancel:
                     Cancel();
@@ -119,14 +146,41 @@ public sealed class DictationController
 
     private void End()
     {
-        if (_current is not { } session || session.Ended)
+        if (_current is { } session)
+        {
+            End(session);
+        }
+    }
+
+    /// <summary>Called from the signal loop, or from the pump when a hands-free dictation hears silence.</summary>
+    private void End(Session session)
+    {
+        if (!session.TryEnd())
         {
             return;
         }
-        session.Ended = true;
         session.Microphone.Stop(); // the pump flushes the last phrase once the microphone drains
         _view.ShowFinishing();
-        Log.Write($"session {session.Id} released");
+        if (session.HandsFree)
+        {
+            _view.PlayCue(DictationCue.HandsFreeEnded);
+        }
+        Log.Write($"session {session.Id} {(session.HandsFree ? "ended hands-free" : "released")}");
+    }
+
+    /// <summary>The hands-free shortcut was let go: keep recording until the speaker goes quiet.</summary>
+    private void ContinueHandsFree()
+    {
+        if (_current is not { Ended: false } session)
+        {
+            return;
+        }
+        var seconds = _settings().HandsFreeSilenceSeconds;
+        session.SilenceWindows = (int)Math.Ceiling(seconds / WindowSeconds);
+        session.HandsFreeFromWindow = Volatile.Read(ref session.Windows);
+        session.HandsFree = true; // last: the pump reads the fields above once it sees this
+        _view.PlayCue(DictationCue.HandsFreeStarted);
+        Log.Write($"session {session.Id} hands-free, ends after {seconds} s of silence");
     }
 
     private void Cancel()
@@ -136,7 +190,7 @@ public sealed class DictationController
             return;
         }
         session.Cancelled = true;
-        session.Ended = true;
+        session.TryEnd();
         session.Microphone.Stop(); // the processor skips this session's remaining work
         _view.Hide();
     }
@@ -144,6 +198,7 @@ public sealed class DictationController
     private async Task PumpAsync(Session session)
     {
         var windows = 0;
+        var lastSpeech = 0;
         var peak = 0f;
         var loudest = 0f;
         try
@@ -156,6 +211,16 @@ public sealed class DictationController
                 }
                 var probability = _vad.Process(window);
                 windows++;
+                Volatile.Write(ref session.Windows, windows);
+                if (probability >= SpeechProbability)
+                {
+                    lastSpeech = windows;
+                }
+                if (session.HandsFree && !session.Ended
+                    && windows - Math.Max(lastSpeech, session.HandsFreeFromWindow) >= session.SilenceWindows)
+                {
+                    End(session);
+                }
                 foreach (var sample in window)
                 {
                     loudest = Math.Max(loudest, Math.Abs(sample));
@@ -181,7 +246,7 @@ public sealed class DictationController
                     Dispatch(session, e);
                 }
             }
-            var seconds = windows * 0.032;
+            var seconds = windows * WindowSeconds;
             var level = 20 * Math.Log10(Math.Max(loudest, 1e-6f));
             _work.Writer.TryWrite(new SessionEnded(session, NoSpeechMessage(session, seconds, level)));
             session.Microphone.Dispose();
@@ -211,7 +276,8 @@ public sealed class DictationController
                 Interlocked.Increment(ref session.PendingPhrases);
                 _work.Writer.TryWrite(new PhraseWork(session, phrase.Context, phrase.Samples));
                 break;
-            case PhrasePreview preview when Volatile.Read(ref session.PendingPhrases) == 0:
+            // After release only the final phrase matters; a preview would make it wait for the worker.
+            case PhrasePreview preview when !session.Ended && Volatile.Read(ref session.PendingPhrases) == 0:
                 _ = PreviewAsync(session, preview);
                 break;
         }
@@ -360,7 +426,8 @@ public sealed class DictationController
         }
     }
 
-    private string Filter(string text) => _settings().Cleanup == Cleanup.Off ? text : FillerFilter.Apply(text);
+    /// <summary>Hesitation sounds out (unless cleanup is off), then spoken numbers as digits.</summary>
+    private string Filter(string text) => NumberWords.Apply(_settings().Cleanup == Cleanup.Off ? text : FillerFilter.Apply(text));
 
     private void Type(string typed, Session session)
     {
@@ -385,14 +452,23 @@ public sealed class DictationController
         public IAudioSource Microphone { get; } = microphone;
         public PhraseSegmenter Segmenter { get; } = segmenter;
         public Task Pump { get; set; } = Task.CompletedTask;
-        public volatile bool Ended;
+        private int _ended;
+        public bool Ended => Volatile.Read(ref _ended) == 1;
         public volatile bool Cancelled;
+        public volatile bool HandsFree;
+        /// <summary>Windows the pump has processed; the hands-free silence timer counts from here when the tap ends.</summary>
+        public int Windows;
+        public int HandsFreeFromWindow;
+        public int SilenceWindows;
         public int PendingPhrases;
         public int Phrases;
         public PhraseAssembler Assembler { get; } = new();
         /// <summary>Recognised but not yet typed (type-on-release mode).</summary>
         public volatile string Pending = "";
         public StringBuilder Typed { get; } = new();
+
+        /// <summary>True for the one caller that ends the session; the signal loop and the pump can race here.</summary>
+        public bool TryEnd() => Interlocked.Exchange(ref _ended, 1) == 0;
     }
 
     private abstract record Work(Session Session);

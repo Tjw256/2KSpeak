@@ -1,6 +1,6 @@
 # 2KSpeak
 
-Local push-to-talk dictation for Windows. Hold **Ctrl+Win**, speak, and the text is typed into whatever field has focus. Runs offline from the system tray.
+Local push-to-talk dictation for Windows. Hold **Ctrl+Win**, speak, and the text is typed into whatever field has focus. Or tap **Ctrl+Win+Alt** and talk hands-free until you go quiet. Runs offline from the system tray.
 
 ## Install
 
@@ -38,7 +38,13 @@ cards, `TWOKSPEAK_GPU=<number>` picks one by its DirectX adapter number (details
 ## Behaviour
 
 - **Hold to talk.** Recording lasts as long as the keys are held; there is no length limit. The shortcut can be
-  changed to any 2–3 of Ctrl, Win, Alt and Shift (Ctrl+Alt is refused because it is AltGr on many layouts).
+  changed to any 2–3 of Ctrl, Win, Alt and Shift (Ctrl+Alt without Win is refused because it is AltGr on many layouts).
+- **Hands-free.** Tap Ctrl+Win+Alt (or add Alt while holding Ctrl+Win) and let go: recording continues until no
+  speech is heard for 3 s (2–8 s in Settings), then the text is typed. A soft tick sounds when it starts and stops.
+  Pressing either shortcut again ends it sooner. The shortcut can be changed like the hold one.
+- **Numbers as digits.** Spoken numbers in English and Czech are typed as digits ("four hundred fifty" → 450,
+  "dvě stě padesát" → 250, "twenty twenty four" → 2024). A lone "one", "zero", "jeden" or "nula" stays a word,
+  because alone it is usually not a number; ordinals and plural scales ("thousands of") stay as spoken.
 - **Typed on release, or as you speak.** By default the whole dictation is typed when you let go, while an overlay
   shows the text so far. Alternatively each phrase is typed as soon as you pause.
 - **25 languages**, detected automatically, with punctuation and capitalisation, via NVIDIA Parakeet TDT 0.6B v3:
@@ -51,7 +57,7 @@ cards, `TWOKSPEAK_GPU=<number>` picks one by its DirectX adapter number (details
 - **Tray panel.** Left-click the tray icon for status (with VRAM in use), the last five transcripts (click one to
   copy it), the speech GPU/CPU switch and the cleanup model. Right-click for Settings and Quit. Starting 2KSpeak
   again opens Settings.
-- **Settings.** Shortcut, typing mode, phrase pause, cleanup model and device, microphone, speech device, VRAM idle
+- **Settings.** Shortcut, hands-free shortcut and pause, typing mode, phrase pause, cleanup model and device, microphone, speech device, VRAM idle
   timeout, RAM caching, saved history and start with Windows. Changes apply immediately.
 - **Cleanup.** Hesitation sounds are removed by a word filter; then a small local LLM (Qwen3.5 2B by default, or
   0.8B) deletes fillers and self-corrections ("at five, no, actually at six" → "at six"). It may only delete words:

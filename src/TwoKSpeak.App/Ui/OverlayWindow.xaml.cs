@@ -80,6 +80,22 @@ public partial class OverlayWindow : Window, IDictationView
         _errorTimer.Start();
     });
 
+    public void PlayCue(DictationCue cue)
+    {
+        Cues.Play(cue);
+        if (cue == DictationCue.HandsFreeStarted)
+        {
+            // Until the first words show up, say why it keeps listening after the keys were let go.
+            Ui(() =>
+            {
+                if (IsVisible && !_errorTimer.IsEnabled && Message.Text.Length == 0)
+                {
+                    SetMessage("Hands-free");
+                }
+            });
+        }
+    }
+
     void IDictationView.Hide() => Ui(() =>
     {
         if (!_errorTimer.IsEnabled)

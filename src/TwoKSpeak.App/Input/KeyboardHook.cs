@@ -35,14 +35,14 @@ public sealed class KeyboardHook : IDisposable
     private long _lastHookEvent;
     private long _unseenSince;
 
-    public KeyboardHook(Modifiers chord) : this(chord, DefaultDeadAfter)
+    public KeyboardHook(Modifiers chord, Modifiers handsFree) : this(chord, handsFree, DefaultDeadAfter)
     {
     }
 
-    internal KeyboardHook(Modifiers chord, TimeSpan deadAfter)
+    internal KeyboardHook(Modifiers chord, Modifiers handsFree, TimeSpan deadAfter)
     {
         _deadAfterMs = (long)deadAfter.TotalMilliseconds;
-        _tracker = new ChordTracker(chord);
+        _tracker = new ChordTracker(chord, handsFree);
         _callback = HookCallback;
         // Above normal work so a busy PC doesn't delay the callback past Windows' timeout.
         _thread = new Thread(Run) { IsBackground = true, Name = "2KSpeak keyboard hook", Priority = ThreadPriority.Highest };
@@ -61,11 +61,12 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>Raised (on a pool thread) when a hotkey recording started by <see cref="BeginCapture"/> ends.</summary>
     public event Action<CaptureOutcome>? CaptureCompleted;
 
-    public void SetChord(Modifiers chord)
+    public void SetChords(Modifiers chord, Modifiers handsFree)
     {
         lock (_trackerLock)
         {
             _tracker.Chord = chord;
+            _tracker.HandsFree = handsFree;
         }
     }
 
@@ -208,7 +209,7 @@ public sealed class KeyboardHook : IDisposable
         lock (_trackerLock)
         {
             decision = _tracker.Process((ushort)info.vkCode, down, own);
-            if (decision.Signal == ChordSignal.Stop)
+            if (decision.Signal is ChordSignal.Stop or ChordSignal.HandsFree)
             {
                 stuck = _tracker.StuckChordKeys(vk => GetAsyncKeyState(vk) < 0);
             }
