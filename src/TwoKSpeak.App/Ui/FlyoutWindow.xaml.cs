@@ -51,7 +51,11 @@ public partial class FlyoutWindow : Window
         _setup = setup;
         _updater = updater;
         InitializeComponent();
-        SourceInitialized += (_, _) => Dwm.Apply(this, roundCorners: true);
+        SourceInitialized += (_, _) =>
+        {
+            Dwm.Apply(this, roundCorners: true);
+            Dwm.TryGlass(this);
+        };
 
         SettingsButton.Click += (_, _) =>
         {
@@ -143,7 +147,7 @@ public partial class FlyoutWindow : Window
         FilterOption.IsChecked = cleanup == Cleanup.Filter;
         SmallOption.IsChecked = cleanup == Cleanup.SmallModel;
         LargeOption.IsChecked = cleanup == Cleanup.LargeModel;
-        EmptyText.Text = $"Hold {Hotkey.Format(_settings.Current.Hotkey)} to dictate";
+        EmptyText.Text = L.HoldToDictate(Hotkey.Format(_settings.Current.Hotkey));
         RefreshStatus();
         RefreshHistory();
     }
@@ -152,21 +156,21 @@ public partial class FlyoutWindow : Window
     {
         RefreshDownloads();
         var state = _worker.State;
-        StatusDot.Fill = (Brush)FindResource(_listening ? "Listening" : state == WorkerState.Ready ? "Text1" : "Text3");
-        StatusText.Text = _listening ? "Listening" : !_setup.IsReady(ComponentId.Speech) ? "Setting up" : state switch
+        StatusDot.Fill = (Brush)FindResource(_listening ? "Listening" : state == WorkerState.Ready ? "Text1" : "GlassText3");
+        StatusText.Text = _listening ? L.Listening : !_setup.IsReady(ComponentId.Speech) ? L.SettingUp : state switch
         {
-            WorkerState.Ready => "Ready",
-            WorkerState.Loading => "Loading",
-            WorkerState.Failed => "Model failed to load",
-            _ => "Idle",
+            WorkerState.Ready => L.Ready,
+            WorkerState.Loading => L.Loading,
+            WorkerState.Failed => L.ModelFailed,
+            _ => L.Idle,
         };
 
         var requested = _settings.Current.Device;
         var active = _worker.ActiveDevice;
         var detail = requested == RecognitionDevice.Gpu && !_setup.IsReady(ComponentId.GpuMode)
-            ? "CPU for now"
+            ? L.CpuForNow
             : active == RecognitionDevice.Cpu && requested == RecognitionDevice.Gpu
-            ? "CPU, GPU unavailable"
+            ? L.GpuUnavailable
             : (active ?? requested) == RecognitionDevice.Gpu ? "GPU" : "CPU";
         if (_vramBytes is > 0 and var bytes)
         {
@@ -183,16 +187,17 @@ public partial class FlyoutWindow : Window
         if (current is not null)
         {
             var percent = 100.0 * current.Done / Math.Max(1, current.Component.Size);
+            var title = L.Title(current.Component.Id);
             SetupText.Text = current.State == ComponentState.Failed
-                ? $"Download stopped · {current.Component.Title}"
+                ? L.DownloadStoppedOf(title)
                 : current.Stage == InstallStage.WaitingForNetwork
-                ? $"Waiting for internet · {current.Component.Title}"
-                : $"Downloading {current.Component.Title} · {percent:0}%";
+                ? L.WaitingForInternetOf(title)
+                : L.DownloadingOf(title, percent);
             SetupMeter.Value = percent / 100;
             SetupMeter.Visibility = current.State == ComponentState.Failed ? Visibility.Collapsed : Visibility.Visible;
         }
         UpdateRow.Visibility = _updater.ReadyVersion is null ? Visibility.Collapsed : Visibility.Visible;
-        UpdateText.Text = $"Update ready · {_updater.ReadyVersion}";
+        UpdateText.Text = L.UpdateReadyOf(_updater.ReadyVersion);
     }
 
     /// <summary>VRAM held by 2KSpeak: the speech worker and the cleanup model, whichever run on the GPU.</summary>
@@ -237,7 +242,7 @@ public partial class FlyoutWindow : Window
         var time = new TextBlock
         {
             Text = RelativeTime(entry.Time),
-            Foreground = (Brush)FindResource("Text3"),
+            Foreground = (Brush)FindResource("GlassText3"),
             FontSize = 12,
             Margin = new Thickness(12, 1, 0, 0),
             VerticalAlignment = VerticalAlignment.Top,
@@ -248,7 +253,7 @@ public partial class FlyoutWindow : Window
         grid.Children.Add(time);
 
         var row = new Button { Style = (Style)FindResource("RowButton"), Content = grid, Margin = new Thickness(0, 0, 0, 2) };
-        System.Windows.Automation.AutomationProperties.SetName(row, $"Copy: {entry.Text}");
+        System.Windows.Automation.AutomationProperties.SetName(row, L.CopyOf(entry.Text));
         var revert = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         revert.Tick += (_, _) =>
         {
@@ -259,7 +264,7 @@ public partial class FlyoutWindow : Window
         {
             if (CopyToClipboard(entry.Text))
             {
-                time.Text = "Copied";
+                time.Text = L.Copied;
                 revert.Stop();
                 revert.Start();
             }
@@ -294,7 +299,7 @@ public partial class FlyoutWindow : Window
         var age = DateTimeOffset.Now - time;
         if (age < TimeSpan.FromMinutes(1))
         {
-            return "now";
+            return L.Now;
         }
         if (age < TimeSpan.FromHours(1))
         {
@@ -304,7 +309,7 @@ public partial class FlyoutWindow : Window
         {
             return $"{(int)age.TotalHours} h";
         }
-        return time.LocalDateTime.ToString("d MMM");
+        return time.LocalDateTime.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture);
     }
 
     /// <summary>

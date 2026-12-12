@@ -93,18 +93,17 @@ public partial class SetupWindow : Window
         var waiting = status.Any(s => s is { State: ComponentState.Working, Stage: InstallStage.WaitingForNetwork });
         var complete = status.All(s => s.State == ComponentState.Ready);
 
-        Heading.Text = complete ? "2KSpeak is ready" : "Setting up 2KSpeak";
+        Heading.Text = complete ? L.AppReady : L.SettingUpApp;
         RetryButton.Visibility = failure is null ? Visibility.Collapsed : Visibility.Visible;
         StatusText.Text = failure?.Error
-            ?? (waiting ? "Waiting for an internet connection. The download continues by itself when you're back online."
-            : complete ? "Everything is downloaded."
-            : _setup.Remaining() is { } left ? $"About {Duration(left)} left." : "Starting the download…");
+            ?? (waiting ? L.WaitingForInternet
+            : complete ? L.AllDownloaded
+            : _setup.Remaining() is { } left ? L.TimeLeft(left) : L.StartingDownload);
 
         NextStepText.Text = complete || speechReady
-            ? $"To dictate, click into any text field, hold {hotkey}, speak, and let go. Your words are typed where the cursor is."
-                + (complete ? "" : " The rest finishes in the background; you can close this window.")
-            : "You can close this window: the download continues in the background. 2KSpeak lives in the tray, next to the clock.";
-        CloseButton.Content = complete ? "Done" : "Close";
+            ? L.HowToDictate(hotkey) + (complete ? "" : L.RestInBackground)
+            : L.CloseWhileDownloading;
+        CloseButton.Content = complete ? L.Done : L.Close;
     }
 
     private void BuildRows(IReadOnlyList<ComponentStatus> status)
@@ -123,23 +122,14 @@ public partial class SetupWindow : Window
         }
     }
 
-    private static string Duration(TimeSpan left) => left.TotalMinutes switch
-    {
-        < 1 => "a minute",
-        < 60 => $"{Math.Ceiling(left.TotalMinutes):0} minutes",
-        _ => $"{left.TotalHours:0.0} hours",
-    };
-
-    private static string Gb(long bytes) => bytes < 1_000_000_000 ? $"{bytes / 1e6:0} MB" : $"{bytes / 1e9:0.0} GB";
-
     /// <summary>What each part does, in words that don't assume any technical background.</summary>
     private static string Purpose(ComponentId id) => id switch
     {
-        ComponentId.Speech => "Turns your voice into text. Needed to dictate.",
-        ComponentId.Cleanup => "Removes “um”s and words you corrected yourself.",
-        ComponentId.CleanupSmall => "A lighter cleanup model for slower computers.",
-        _ when Gpu.Detected?.MeasureFirst == true => "Tests whether your graphics chip is faster than the processor, and uses it if so.",
-        _ => "Makes dictation faster on your graphics card.",
+        ComponentId.Speech => L.PurposeSpeech,
+        ComponentId.Cleanup => L.PurposeCleanup,
+        ComponentId.CleanupSmall => L.PurposeCleanupSmall,
+        _ when Gpu.Detected?.MeasureFirst == true => L.PurposeGpuTest,
+        _ => L.PurposeGpu,
     };
 
     private sealed class Row
@@ -154,37 +144,37 @@ public partial class SetupWindow : Window
         {
             _owner = owner;
             _component = component;
-            var title = new TextBlock { Text = component.Title };
+            var title = new TextBlock { Text = L.Title(component.Id), FontSize = 15 };
             _detail = new TextBlock { Style = (Style)owner.FindResource("Hint"), Margin = new Thickness(0, 2, 12, 0) };
             _meter = new ProgressBar { Style = (Style)owner.FindResource("Meter"), Margin = new Thickness(0, 10, 0, 0) };
             DockPanel.SetDock(_state, Dock.Right);
             var text = new StackPanel { Children = { title, _detail } };
             var header = new DockPanel { Children = { _state, text } };
             Root = new StackPanel { Margin = new Thickness(0, 14, 0, 14), Children = { header, _meter } };
-            System.Windows.Automation.AutomationProperties.SetName(Root, component.Title);
+            System.Windows.Automation.AutomationProperties.SetName(Root, L.Title(component.Id));
         }
 
         public StackPanel Root { get; }
 
         public void Update(ComponentStatus status)
         {
-            var size = Gb(_component.Size);
+            var size = L.Size(_component.Size);
             _detail.Text = $"{Purpose(_component.Id)} {size}";
             _meter.Visibility = status.State == ComponentState.Working ? Visibility.Visible : Visibility.Collapsed;
             _meter.Value = _component.Size == 0 ? 0 : (double)status.Done / _component.Size;
             _state.Foreground = (Brush)_owner.FindResource(status.State is ComponentState.Ready or ComponentState.Working ? "Text1" : "Text3");
             _state.Text = status.State switch
             {
-                ComponentState.Ready => "Ready",
-                ComponentState.Failed => "Stopped",
-                ComponentState.Waiting => "Waiting",
+                ComponentState.Ready => L.StateReady,
+                ComponentState.Failed => L.StateStopped,
+                ComponentState.Waiting => L.StateWaiting,
                 _ => status.Stage switch
                 {
-                    InstallStage.Verifying when status.Done == 0 => "Checking",
-                    InstallStage.Verifying => "Verifying",
-                    InstallStage.Extracting => "Unpacking",
-                    InstallStage.WaitingForNetwork => "Offline",
-                    _ => $"{100.0 * status.Done / Math.Max(1, _component.Size):0}%",
+                    InstallStage.Verifying when status.Done == 0 => L.StateChecking,
+                    InstallStage.Verifying => L.StateVerifying,
+                    InstallStage.Extracting => L.StateUnpacking,
+                    InstallStage.WaitingForNetwork => L.StateOffline,
+                    _ => $"{100.0 * status.Done / Math.Max(1, _component.Size):0}{(L.Cs ? " %" : "%")}",
                 },
             };
             System.Windows.Automation.AutomationProperties.SetHelpText(Root, _state.Text);

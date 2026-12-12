@@ -24,7 +24,10 @@ public partial class OverlayWindow : Window, IDictationView
     private const int PreviewChars = 90;
 
     private static readonly Brush Listening = Frozen("#FF5C62");
-    private static readonly Brush Idle = Frozen("#8D8D8D");
+    private static readonly Brush Idle = Frozen("#99FFFFFF");
+
+    /// <summary>Transparent room around the capsule for its shadow.</summary>
+    public static Thickness ShadowRoom { get; } = new(14);
     private readonly DispatcherTimer _errorTimer = new() { Interval = TimeSpan.FromSeconds(3) };
 
     public OverlayWindow()
@@ -90,7 +93,7 @@ public partial class OverlayWindow : Window, IDictationView
             {
                 if (IsVisible && !_errorTimer.IsEnabled && Message.Text.Length == 0)
                 {
-                    SetMessage("Hands-free");
+                    SetMessage(L.HandsFree);
                 }
             });
         }
@@ -120,6 +123,8 @@ public partial class OverlayWindow : Window, IDictationView
         var handle = new WindowInteropHelper(this).Handle;
         var dpi = VisualTreeHelper.GetDpi(this);
         var width = (int)(ActualWidth * dpi.DpiScaleX);
+        var roomX = (int)(ShadowRoom.Left * dpi.DpiScaleX);
+        var roomY = (int)(ShadowRoom.Top * dpi.DpiScaleY);
 
         int x, y;
         if (TryGetCaret(out var caret))
@@ -132,10 +137,10 @@ public partial class OverlayWindow : Window, IDictationView
             GetCursorPos(out var cursor);
             var info = new MONITORINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
             GetMonitorInfo(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST), ref info);
-            x = (info.rcWork.Left + info.rcWork.Right - width) / 2;
+            x = (info.rcWork.Left + info.rcWork.Right - width) / 2 + roomX; // centre the window, shadow room and all
             y = info.rcWork.Bottom - (int)(96 * dpi.DpiScaleY);
         }
-        SetWindowPos(handle, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(handle, 0, x - roomX, y - roomY, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     private static bool TryGetCaret(out POINT bottomLeft)
