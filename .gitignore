@@ -16,3 +16,5 @@ models/
 *.onnx.data
 *.gguf
 runtimes-cache/
+installer-out/
+vc_redist.x64.exe

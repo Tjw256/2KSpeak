@@ -29,11 +29,28 @@ jobs:
       - run: dotnet test --project tests/TwoKSpeak.Engine.Tests -c Release -p:OrtFlavor=${{ matrix.ort-flavor }} --no-build
       - run: dotnet test --project tests/TwoKSpeak.App.Tests -c Release -p:OrtFlavor=${{ matrix.ort-flavor }} --no-build
 
+  # The installer TStore runs; built on every PR so a broken installer never reaches a release tag. The artifact is
+  # for trying an install by hand.
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: installer/build.ps1 -Version 0.0.0
+        shell: pwsh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: installer
+          path: installer-out/
+          retention-days: 7
+
   # The main branch ruleset requires a check named build-and-test; it passes only when every flavor passed.
   # (A job skipped because a dependency failed would count as passing, hence always() and the explicit result check.)
   build-and-test:
-    needs: build
+    needs: [build, installer]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.build.result }}" = "success"
+      - run: test "${{ needs.build.result }}" = "success" && test "${{ needs.installer.result }}" = "success"
