@@ -15,6 +15,7 @@ internal static partial class Dwm
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
     private const int DWMWCP_ROUND = 2;
     private const int DWMSBT_TRANSIENTWINDOW = 3; // acrylic, the backdrop Windows gives flyouts and menus
+    private const int DWMWA_COLOR_DEFAULT = unchecked((int)0xFFFFFFFF);
     private const int Black = 0x000000;
     private const int Border = 0x1B1B1B; // COLORREF is 0x00BBGGRR; grey reads the same either way
     private const int GlassRim = 0x2E2E2E;
@@ -50,6 +51,8 @@ internal static partial class Dwm
             return false;
         }
         Set(handle, DWMWA_BORDER_COLOR, GlassRim);
+        // A caption colour paints over the backdrop in the title-bar band, a solid stripe across the top of the glass.
+        Set(handle, DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT);
         HwndSource.FromHwnd(handle)!.CompositionTarget!.BackgroundColor = Colors.Transparent;
         window.Background = Brushes.Transparent;
         return true;
